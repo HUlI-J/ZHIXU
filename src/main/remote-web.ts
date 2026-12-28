@@ -173,7 +173,7 @@ export class RemoteWeb {
         }
         const payload = JSON.parse((await requestBody(request, operation === 'save' ? 64_000_000 : 12_000_000)).toString() || '{}');
         if (operation === 'save') {
-          const revision = this.options.shared.save(payload.snapshot, payload.revision, true);
+          const revision = this.options.shared.save(payload.snapshot, payload.revision, true, payload.actionLog);
           this.json(response, 200, { revision }); return;
         }
         if (['export', 'original', 'backup'].includes(operation)) {

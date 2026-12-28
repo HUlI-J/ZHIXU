@@ -129,8 +129,15 @@ async function applyWorkUpdateMessage(message, automatic = false) {
     card.title = '工作状态已同步';
     saveProjectNotes();
     saveChatHistory();
-    await persistWorkbench();
-    showToast('工作状态与项目进度已同步');
+    const taskCount = card.updates.reduce((sum, action) => sum + action.tasks.length, 0);
+    const milestoneCount = card.updates.reduce((sum, action) => sum + action.milestones.length, 0);
+    const entry = ZhixuActionUndo.buildEntry(JSON.parse(backup), {
+      source: automatic ? 'chat-auto' : 'chat',
+      summary: `同步工作状态：${taskCount} 项任务、${milestoneCount} 个里程碑`,
+      raw: card.raw
+    });
+    await persistWorkbench(entry ? { kind: 'append', entry } : undefined);
+    ZhixuActionUndo.showUndoToast('工作状态与项目进度已同步', entry);
   } catch (error) {
     const snapshot = JSON.parse(backup);
     for (const key of Object.keys(DB)) if (!Object.hasOwn(snapshot, key)) delete DB[key];

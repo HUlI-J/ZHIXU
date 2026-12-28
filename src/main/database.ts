@@ -1,5 +1,17 @@
 import { DatabaseSync, backup } from 'node:sqlite';
-import { snapshotSchema, type WorkbenchSnapshot } from '../shared/contracts';
+import { snapshotSchema, type ActionLogOp, type WorkbenchSnapshot } from '../shared/contracts';
+
+export interface ActionLogRow {
+  id: string;
+  created_at: string;
+  source: string;
+  summary: string;
+  raw: string;
+  patch_json: string;
+  undoable: number;
+  status: string;
+  undone_at: string | null;
+}
 
 export interface SettingsCodec {
   encrypt(value: string): string;
@@ -31,6 +43,13 @@ export class WorkbenchStore {
         scheduled_date TEXT NOT NULL, bucket TEXT NOT NULL,
         title TEXT NOT NULL, done INTEGER NOT NULL, payload TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS action_log (
+        id TEXT PRIMARY KEY, created_at TEXT NOT NULL, source TEXT NOT NULL,
+        summary TEXT NOT NULL, raw TEXT NOT NULL, patch_json TEXT NOT NULL,
+        undoable INTEGER NOT NULL DEFAULT 1,
+        status TEXT NOT NULL DEFAULT 'done', undone_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS action_log_by_created ON action_log(created_at);
       CREATE INDEX IF NOT EXISTS tasks_by_date ON tasks(scheduled_date, done);
       CREATE INDEX IF NOT EXISTS tasks_by_project ON tasks(project_id);
       CREATE TABLE IF NOT EXISTS inbox (
@@ -59,7 +78,7 @@ export class WorkbenchStore {
     return snapshotSchema.parse(saved);
   }
 
-  save(input: unknown): void {
+  save(input: unknown, actionLog?: ActionLogOp): void {
     const snapshot = snapshotSchema.parse(input);
     const stored = structuredClone(snapshot) as WorkbenchSnapshot & {
       encryptedSettings?: string;
@@ -106,11 +125,39 @@ export class WorkbenchStore {
       for (const item of snapshot.db.inbox) {
         inbox.run(item.id, String(item.title || ''), JSON.stringify(item));
       }
+      // 操作日志与快照同事务：保存失败则日志不落，日志失败则整次保存回滚。
+      if (actionLog?.kind === 'append') {
+        const entry = actionLog.entry;
+        this.db.prepare(`INSERT INTO action_log
+          (id, created_at, source, summary, raw, patch_json, undoable, status)
+          VALUES (?, ?, ?, ?, ?, ?, ?, 'done')`)
+          .run(entry.id, entry.createdAt, entry.source, entry.summary, entry.raw,
+            JSON.stringify(entry.patch), entry.undoable ? 1 : 0);
+        this.pruneActionLog();
+      } else if (actionLog?.kind === 'status') {
+        this.db.prepare('UPDATE action_log SET status = ?, undone_at = ? WHERE id = ?')
+          .run(actionLog.status,
+            actionLog.status === 'undone' ? new Date().toISOString() : null, actionLog.id);
+      }
       this.db.exec('COMMIT');
     } catch (error) {
       this.db.exec('ROLLBACK');
       throw error;
     }
+  }
+
+  /** 保留最近 200 条且不超过 90 天；超出时已撤销的优先删。须在事务内调用。 */
+  private pruneActionLog(now = new Date()): void {
+    const cutoff = new Date(now.getTime() - 90 * 24 * 3600 * 1000).toISOString();
+    this.db.prepare('DELETE FROM action_log WHERE created_at < ?').run(cutoff);
+    this.db.prepare(`DELETE FROM action_log WHERE id IN (
+      SELECT id FROM action_log ORDER BY (status = 'undone') DESC, created_at ASC
+      LIMIT MAX(0, (SELECT COUNT(*) FROM action_log) - 200))`).run();
+  }
+
+  listActionLog(limit = 200): ActionLogRow[] {
+    return this.db.prepare(
+      'SELECT * FROM action_log ORDER BY created_at DESC LIMIT ?').all(limit) as unknown as ActionLogRow[];
   }
 
   close(): void {

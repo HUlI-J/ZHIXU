@@ -271,6 +271,7 @@ async function confirmCapture() {
     showToast('请填写任务标题、日期和有效的预计时长');
     return;
   }
+  const beforeDb = ZhixuActionUndo.snapshotDb();
   const sourceId = newRecordId('source');
   DB.sourceItems = DB.sourceItems || [];
   DB.sourceItems.push({
@@ -287,9 +288,11 @@ async function confirmCapture() {
   state.todayDate = date;
   state.todayRange = 'day';
   render();
+  const entry = ZhixuActionUndo.buildEntry(beforeDb,
+    { source: 'capture', summary: '快速捕获建任务：' + title, raw: draft.raw });
   try {
-    await persistWorkbench();
-    showToast('任务已保存，原始消息已保留');
+    await persistWorkbench(entry ? { kind: 'append', entry } : undefined);
+    ZhixuActionUndo.showUndoToast('任务已保存，原始消息已保留', entry);
   } catch (error) { /* Persistence error is displayed by the storage adapter. */ }
 }
 
@@ -306,6 +309,7 @@ async function confirmInbox() {
     showToast('请填写标题和有效时长，P90 不得小于 P50（例如 2h 或 30m）');
     return;
   }
+  const beforeDb = ZhixuActionUndo.snapshotDb();
   const id = newRecordId('task');
   const sourceId = newRecordId('source');
   DB.sourceItems = DB.sourceItems || [];
@@ -322,8 +326,10 @@ async function confirmInbox() {
   DB.inbox = DB.inbox.filter(i => i.id !== item.id);
   state.inboxId = DB.inbox[0]?.id || null;
   render();
+  const entry = ZhixuActionUndo.buildEntry(beforeDb,
+    { source: 'inbox', summary: '收件箱确认建任务：' + title, raw: item.raw });
   try {
-    await persistWorkbench();
-    showToast('已加入今日，收件箱原文已归档');
+    await persistWorkbench(entry ? { kind: 'append', entry } : undefined);
+    ZhixuActionUndo.showUndoToast('已加入今日，收件箱原文已归档', entry);
   } catch (error) { /* Persistence error is displayed by the storage adapter. */ }
 }

@@ -58,6 +58,33 @@ export interface DataLocationStatus {
   message?: string;
 }
 
+// AI 操作日志：实体级 diff 补丁随快照保存同事务写入 action_log 表。
+export const actionPatchEntrySchema = z.object({
+  collection: z.string().min(1).max(120),
+  id: z.string().max(300),
+  before: z.unknown(),
+  after: z.unknown(),
+  beforeIndex: z.number().int().min(0).optional(),
+  afterIndex: z.number().int().min(0).optional(),
+  beforeAbsent: z.boolean().optional()
+});
+export const actionLogEntrySchema = z.object({
+  id: z.string().min(1).max(200),
+  createdAt: z.iso.datetime(),
+  source: z.enum(['chat', 'chat-auto', 'capture', 'inbox']),
+  summary: z.string().max(300),
+  raw: z.string().max(500),
+  patch: z.array(actionPatchEntrySchema).max(10000),
+  undoable: z.boolean()
+}).refine(entry => JSON.stringify(entry.patch).length <= 2_000_000, '操作补丁超过 2 MB');
+export type ActionLogEntry = z.infer<typeof actionLogEntrySchema>;
+export const actionLogOpSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('append'), entry: actionLogEntrySchema }),
+  z.object({ kind: z.literal('status'), id: z.string().min(1).max(200),
+    status: z.enum(['done', 'undone']) })
+]);
+export type ActionLogOp = z.infer<typeof actionLogOpSchema>;
+
 export interface RestoreSummary {
   canceled?: boolean;
   createdAt?: string;
@@ -70,7 +97,7 @@ export interface RestoreSummary {
 
 export interface DesktopAPI {
   load(): Promise<WorkbenchSnapshot | null>;
-  save(snapshot: WorkbenchSnapshot): Promise<void>;
+  save(snapshot: WorkbenchSnapshot, actionLog?: ActionLogOp): Promise<void>;
   isRemote?: boolean;
   revision?(): Promise<{ changed: boolean }>;
   reload?(): Promise<void>;

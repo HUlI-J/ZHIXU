@@ -922,6 +922,7 @@ async function applyChatAction(mode, cardId) {
     return;
   }
   let summary = '';
+  const beforeDb = ZhixuActionUndo.snapshotDb();
 
   if (card.type === 'progress') {
     const target = card.progress ?? 80;
@@ -983,8 +984,12 @@ async function applyChatAction(mode, cardId) {
     card.status = 'done';
     saveChatHistory();
     render();
-    try { await persistWorkbench(); showToast('已创建项目：' + name); }
-    catch { /* The storage adapter keeps the snapshot available for retry. */ }
+    const entry = ZhixuActionUndo.buildEntry(beforeDb,
+      { source: 'chat', summary: '创建项目：' + name, raw: card.raw });
+    try {
+      await persistWorkbench(entry ? { kind: 'append', entry } : undefined);
+      ZhixuActionUndo.showUndoToast('已创建项目：' + name, entry);
+    } catch { /* The storage adapter keeps the snapshot available for retry. */ }
     return;
   } else {
     DB.inbox.unshift({
@@ -1010,9 +1015,11 @@ async function applyChatAction(mode, cardId) {
   saveChatHistory();
   render();
   scrollChatToBottom();
+  const entry = ZhixuActionUndo.buildEntry(beforeDb,
+    { source: 'chat', summary, raw: card.raw });
   try {
-    await persistWorkbench();
-    showToast(summary);
+    await persistWorkbench(entry ? { kind: 'append', entry } : undefined);
+    ZhixuActionUndo.showUndoToast(summary, entry);
   } catch (error) { /* The storage adapter displays the error. */ }
 }
 
