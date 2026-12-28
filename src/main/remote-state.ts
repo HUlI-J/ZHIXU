@@ -48,9 +48,14 @@ export class RevisionConflict extends Error {
 
 export class SharedWorkbench {
   revision = randomBytes(18).toString('hex');
-  constructor(private readonly store: { load(): WorkbenchSnapshot | null; save(input: unknown): void }) {}
+  constructor(
+    private readonly store: { load(): WorkbenchSnapshot | null; save(input: unknown): void },
+    /** 导出完整备份等期间暂停写入时抛错，保证备份内容对应同一时刻 */
+    private readonly assertWritable: () => void = () => {}
+  ) {}
   load() { return this.store.load(); }
   save(input: unknown, revision: string, remote = false) {
+    this.assertWritable();
     if (revision !== this.revision) throw new RevisionConflict();
     const current = this.store.load();
     const snapshot = remote && current ? restoreRemoteSnapshot(input, current) : snapshotSchema.parse(input);

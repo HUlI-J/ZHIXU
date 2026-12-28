@@ -19,9 +19,11 @@ import { SharedWorkbench } from './remote-state';
 import { RemoteAccess } from './remote-access';
 import updater from 'electron-updater';
 import { dirname } from 'node:path';
+import { tmpdir } from 'node:os';
 import { Updates, UpdatePreparationError, updateFeedConfig } from './updates';
 import { configureUpdateTransport } from './update-http';
 import { assertMigrationTarget, dataLocationStatus, migrateData, resolveBrandedDataLocation, validateEmptyTarget, writeDataLocation } from './data-location';
+import { BACKUP_BUSY_MESSAGE, exportFullBackup } from './backup';
 
 // 允许从界面打开的外链站点（仅 https）。供“免费 API Key 获取向导”使用。
 const EXTERNAL_SITE_DOMAINS = ['bigmodel.cn', 'aliyun.com', 'siliconflow.cn', 'deepseek.com', 'moonshot.cn'];
@@ -80,7 +82,10 @@ else {
         return safeStorage.decryptString(Buffer.from(value, 'base64'));
       }
     });
-    const shared = new SharedWorkbench(store);
+    // 导出完整备份期间暂停保存与附件处理，保证数据库副本与附件清单对应同一时刻。
+    let backupInProgress = false;
+    const assertNotBackingUp = () => { if (backupInProgress) throw new Error(BACKUP_BUSY_MESSAGE); };
+    const shared = new SharedWorkbench(store, assertNotBackingUp);
     let desktopRevision = shared.revision;
     const checkSender = (event: Electron.IpcMainInvokeEvent) => {
       if (!window || event.sender !== window.webContents ||
@@ -124,18 +129,22 @@ else {
     });
     ipcMain.handle('workbench:backup', async event => {
       checkSender(event);
+      assertNotBackingUp();
       const now = new Date();
       const localDate = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
       const result = await dialog.showSaveDialog(window!, {
-        title: '备份本地数据库', defaultPath: `知序备份-${localDate}.sqlite`,
-        filters: [{ name: 'SQLite 数据库', extensions: ['sqlite'] }]
+        title: '导出完整备份', defaultPath: `知序完整备份-${localDate}.zhixubak`,
+        filters: [{ name: '知序完整备份', extensions: ['zhixubak'] }]
       });
       if (result.canceled || !result.filePath) return { saved: false };
-      if (resolve(dataDir, 'workbench.sqlite').toLowerCase() === resolve(result.filePath).toLowerCase()) {
-        throw new Error('备份须另存为其他文件，请勿覆盖正在使用的数据库');
-      }
-      await store.backup(result.filePath);
-      return { saved: true };
+      backupInProgress = true;
+      try {
+        const exported = await exportFullBackup({
+          dataDir, destination: result.filePath, appVersion: app.getVersion(),
+          backupDatabase: path => store.backup(path)
+        });
+        return { saved: true, ...exported };
+      } finally { backupInProgress = false; }
     });
     ipcMain.handle('workbench:polish', (event, payload: unknown) => {
       checkSender(event);
@@ -178,6 +187,7 @@ else {
     let documentImportBusy = false;
     ipcMain.handle('workbench:document-import', async (event, payload: unknown) => {
       checkSender(event);
+      assertNotBackingUp();
       if (documentImportBusy) throw new Error('正在处理另一份附件，请稍候');
       documentImportBusy = true;
       try { return await documents.import(payload); }
@@ -189,6 +199,7 @@ else {
     });
     ipcMain.handle('workbench:document-reparse', async (event, payload: unknown) => {
       checkSender(event);
+      assertNotBackingUp();
       if (documentImportBusy) throw new Error('正在处理另一份附件，请稍候');
       documentImportBusy = true;
       try { return await documents.reparse(payload); }
@@ -218,6 +229,7 @@ else {
       'provider-models': providerModels, 'provider-diagnose': providerDiagnose,
       'document-analyze': analyzeDocument,
       'document-reparse': async value => {
+        assertNotBackingUp();
         if (documentImportBusy) throw new Error('正在处理另一份附件，请稍候');
         documentImportBusy = true;
         try { return await documents.reparse(value); } finally { documentImportBusy = false; }
@@ -235,6 +247,7 @@ else {
       invoke: (operation, payload, signal) => operation === 'chat' ? chat(payload, signal) :
         operation === 'chat-summary' ? summarizeChat(payload, signal) : calls[operation](payload),
       importDocument: async (name, bytes) => {
+        assertNotBackingUp();
         if (documentImportBusy) throw new Error('正在处理另一份附件，请稍候');
         documentImportBusy = true;
         try { return await documents.import({ name, bytes }); } finally { documentImportBusy = false; }
@@ -249,11 +262,16 @@ else {
           const payload = z.object({ assetId: z.string().max(100), name: z.string().max(240) }).parse(input);
           return { bytes: await documents.original(payload.assetId), name: payload.name };
         }
-        const temporary = join(dataDir, `remote-backup-${randomBytes(12).toString('hex')}.sqlite`);
+        assertNotBackingUp();
+        const temporary = join(tmpdir(), `zhixu-remote-backup-${randomBytes(12).toString('hex')}.zhixubak`);
+        backupInProgress = true;
         try {
-          await store.backup(temporary);
-          return { bytes: await readFile(temporary), name: `知序备份-${new Date().toISOString().slice(0, 10)}.sqlite` };
-        } finally { await rm(temporary, { force: true }); }
+          await exportFullBackup({
+            dataDir, destination: temporary, appVersion: app.getVersion(),
+            backupDatabase: path => store.backup(path)
+          });
+          return { bytes: await readFile(temporary), name: `知序完整备份-${new Date().toISOString().slice(0, 10)}.zhixubak` };
+        } finally { backupInProgress = false; await rm(temporary, { force: true }); }
       }
     }, net.fetch.bind(net));
     window = new BrowserWindow({
