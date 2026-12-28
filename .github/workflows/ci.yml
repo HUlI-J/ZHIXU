@@ -45,6 +45,9 @@ jobs:
         run: npm run test:desktop
         env:
           ZHIXU_SKIP_SCREENSHOTS: '1'
+          # GitHub Windows runner 上 Electron 沙箱容易导致进程启动即退出
+          ELECTRON_DISABLE_SANDBOX: '1'
+          ELECTRON_ENABLE_LOGGING: '1'
 
       - name: Upload smoke test evidence
         if: failure()
