@@ -12,7 +12,7 @@ body:
     id: version
     attributes:
       label: 知序版本
-      description: 设置 → 关于 中查看，例如 0.2.23
+      description: 设置 → 关于 中查看，例如 0.2.24
       placeholder: "0.2.x"
     validations:
       required: true
