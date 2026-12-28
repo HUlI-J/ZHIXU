@@ -10,7 +10,7 @@ for (const name of readdirSync(resolve('prototype'))) {
 }
 cpSync(resolve('prototype/brand'), resolve(destination, 'brand'), { recursive: true });
 const scripts = [
-  'data.js', 'storage.js', 'shared.js', 'chat-format.js', 'views-core.js', 'views-chat.js',
+  'data.js', 'storage.js', 'shared.js', 'chat-format.js', 'action-undo.js', 'views-core.js', 'views-chat.js',
   'views-project.js', 'views-output.js', 'modals.js', 'operations.js', 'work-sync.js', 'integrations.js',
   'features.js', 'analytics.js', 'documents.js', 'document-workflow.js', 'workspace.js', 'plugins.js', 'remote.js', 'updates.js', 'app.js'
 ];

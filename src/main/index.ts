@@ -100,9 +100,9 @@ else {
     ipcMain.handle('workbench:load', event => {
       checkSender(event); desktopRevision = shared.revision; return shared.load();
     });
-    ipcMain.handle('workbench:save', (event, payload: unknown) => {
+    ipcMain.handle('workbench:save', (event, payload: unknown, actionLog?: unknown) => {
       checkSender(event);
-      desktopRevision = shared.save(payload, desktopRevision);
+      desktopRevision = shared.save(payload, desktopRevision, false, actionLog);
     });
     ipcMain.handle('workbench:revision', event => { checkSender(event); return { changed: desktopRevision !== shared.revision }; });
     ipcMain.handle('workbench:reload', event => { checkSender(event); window!.webContents.reload(); });

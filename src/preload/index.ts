@@ -3,7 +3,7 @@ import type { DesktopAPI } from '../shared/contracts';
 
 const api: DesktopAPI = {
   load: () => ipcRenderer.invoke('workbench:load'),
-  save: snapshot => ipcRenderer.invoke('workbench:save', snapshot),
+  save: (snapshot, actionLog) => ipcRenderer.invoke('workbench:save', snapshot, actionLog),
   revision: () => ipcRenderer.invoke('workbench:revision'),
   reload: () => ipcRenderer.invoke('workbench:reload'),
   updates: payload => ipcRenderer.invoke('workbench:updates', payload),

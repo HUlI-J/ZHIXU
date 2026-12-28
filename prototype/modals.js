@@ -13,19 +13,27 @@ function closeModal() {
   if (root) root.innerHTML = '';
 }
 
-function showToast(msg) {
+function showToast(msg, action) {
   const root = document.getElementById('toast-root');
   if (!root) return;
   const el = document.createElement('div');
   el.className = 'toast';
   el.innerHTML = `<span class="check-ic">${icon('check', 14)}</span><span>${esc(msg)}</span>`;
+  if (action?.label && action.onClick) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'toast-action';
+    button.textContent = action.label;
+    button.addEventListener('click', () => { el.remove(); action.onClick(); });
+    el.appendChild(button);
+  }
   root.appendChild(el);
   setTimeout(() => {
     el.style.opacity = '0';
     el.style.transform = 'translate(-50%, 6px)';
     el.style.transition = 'opacity .2s ease, transform .2s ease';
     setTimeout(() => el.remove(), 220);
-  }, 2400);
+  }, action?.duration || 2400);
 }
 
 function deriveInitials(name) {

@@ -9,6 +9,7 @@ function workbench() {
   const fields: Record<string, { value: string; checked?: boolean; checkValidity(): boolean }> = {};
   const modalRoot = { innerHTML: '' };
   const saved: unknown[] = [];
+  const savedOps: unknown[] = [];
   const preferences: Record<string, string> = {};
   const context = createContext({
     crypto: webcrypto, console, setTimeout, clearTimeout, Blob, TextEncoder,
@@ -20,16 +21,19 @@ function workbench() {
       addEventListener: () => {} },
     render: () => {}, closeModal: () => { modalRoot.innerHTML = ''; }, showToast: () => {},
     scrollChatToBottom: () => {},
-    persistWorkbench: async () => { saved.push(runInContext('JSON.stringify(DB)', context)); }
+    persistWorkbench: async (op?: unknown) => {
+      saved.push(runInContext('JSON.stringify(DB)', context));
+      if (op) savedOps.push(JSON.parse(JSON.stringify(op)));
+    }
   });
-  for (const file of ['data.js', 'shared.js', 'chat-format.js', 'views-chat.js', 'views-project.js', 'views-output.js',
+  for (const file of ['data.js', 'shared.js', 'chat-format.js', 'action-undo.js', 'views-chat.js', 'views-project.js', 'views-output.js',
     'operations.js', 'work-sync.js', 'integrations.js', 'features.js', 'analytics.js', 'documents.js', 'document-workflow.js', 'workspace.js', 'plugins.js']) {
     runInContext(readFileSync(resolve('prototype', file), 'utf8'), context, { filename: file });
   }
   runInContext('initializeIntegrations(); initializeFeatures();', context);
   return {
     run: (code: string) => runInContext(code, context),
-    fields, saved, preferences, modalRoot
+    fields, saved, savedOps, preferences, modalRoot
   };
 }
 
@@ -668,6 +672,24 @@ test('confirming the selected chat draft writes its inbox record exactly once', 
   assert.equal(w.run('DB.inbox.length'), before + 1);
   assert.equal(w.run('DB.inbox[0].raw'), '第一条原文');
   assert.equal(w.run("state.chatMessages[1].actionCard.status"), 'pending');
+});
+
+test('confirmed chat action writes an action log entry that undoes the change', async () => {
+  const w = workbench();
+  const before = w.run('DB.inbox.length');
+  w.run(`state.chatMessages = [
+    { actionCard: { id: 'cap', type: 'capture', status: 'pending', raw: '撤销测试原文' } }
+  ]`);
+  await w.run("applyChatAction('', 'cap')");
+  assert.equal(w.run('DB.inbox.length'), before + 1);
+  const append = w.savedOps.find((op: any) => op.kind === 'append') as any;
+  assert.ok(append, '应随保存写入操作日志');
+  assert.equal(append.entry.source, 'chat');
+  assert.equal(append.entry.undoable, true);
+  w.run(`globalThis.__entry = ${JSON.stringify(append.entry)}`);
+  assert.equal(await w.run('ZhixuActionUndo.undoEntry(globalThis.__entry)'), true);
+  assert.equal(w.run('DB.inbox.length'), before);
+  assert.ok(w.savedOps.some((op: any) => op.kind === 'status' && op.status === 'undone'));
 });
 
 test('new projects match by name and deleted project drafts cannot modify work', async () => {

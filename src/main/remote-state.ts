@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { snapshotSchema, type WorkbenchSnapshot } from '../shared/contracts';
+import { actionLogOpSchema, snapshotSchema, type ActionLogOp, type WorkbenchSnapshot } from '../shared/contracts';
 
 export const REMOTE_SECRET = '[已保存在主机]';
 
@@ -49,18 +49,21 @@ export class RevisionConflict extends Error {
 export class SharedWorkbench {
   revision = randomBytes(18).toString('hex');
   constructor(
-    private readonly store: { load(): WorkbenchSnapshot | null; save(input: unknown): void },
+    private readonly store: { load(): WorkbenchSnapshot | null;
+      save(input: unknown, actionLog?: ActionLogOp): void },
     /** 导出完整备份等期间暂停写入时抛错，保证备份内容对应同一时刻 */
     private readonly assertWritable: () => void = () => {}
   ) {}
   load() { return this.store.load(); }
-  save(input: unknown, revision: string, remote = false) {
+  save(input: unknown, revision: string, remote = false, actionLogInput?: unknown) {
     this.assertWritable();
     if (revision !== this.revision) throw new RevisionConflict();
+    const actionLog = actionLogInput === undefined ? undefined
+      : actionLogOpSchema.parse(actionLogInput);
     const current = this.store.load();
     const snapshot = remote && current ? restoreRemoteSnapshot(input, current) : snapshotSchema.parse(input);
-    if (current && isDeepStrictEqual(snapshot, current)) return this.revision;
-    this.store.save(snapshot);
+    if (!actionLog && current && isDeepStrictEqual(snapshot, current)) return this.revision;
+    this.store.save(snapshot, actionLog);
     this.revision = randomBytes(18).toString('hex');
     return this.revision;
   }

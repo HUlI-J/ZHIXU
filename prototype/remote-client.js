@@ -38,8 +38,8 @@
       revision = result.revision;
       return result.snapshot;
     },
-    save: async snapshot => {
-      const result = await request('save', { snapshot, revision });
+    save: async (snapshot, actionLog) => {
+      const result = await request('save', { snapshot, revision, actionLog });
       revision = result.revision;
     },
     revision: async () => {

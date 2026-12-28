@@ -31,18 +31,19 @@ function updateStorageStatus(saved) {
     : '保存失败';
 }
 
-function persistWorkbench() {
+function persistWorkbench(actionLogOp) {
   clearTimeout(workbenchSaveTimer);
   if (!workbenchReady) return Promise.resolve();
   const snapshot = workbenchSnapshot();
   const serialized = JSON.stringify(snapshot);
-  if (serialized === workbenchLastQueued) {
+  // 带操作日志的保存不能被去重跳过：日志须与本次快照同事务落盘。
+  if (!actionLogOp && serialized === workbenchLastQueued) {
     if (serialized === workbenchLastSaved) updateStorageStatus(true);
     return workbenchSaveQueue;
   }
   workbenchLastQueued = serialized;
   workbenchSaveQueue = workbenchSaveQueue.catch(() => {}).then(async () => {
-    if (window.zhixuDesktop) await window.zhixuDesktop.save(snapshot);
+    if (window.zhixuDesktop) await window.zhixuDesktop.save(snapshot, actionLogOp);
     else localStorage.setItem('jw-workbench', serialized);
     workbenchLastSaved = serialized;
     updateStorageStatus(true);
