@@ -1,0 +1,54 @@
+name: Bug 报告
+description: 报告知序的功能异常或崩溃
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。提交前请确认没有贴入 API Key、访问密码、数据库、附件或包含个人项目内容的日志/截图（请先脱敏）。
+        涉及安全漏洞请勿在此报告，见 [SECURITY.md](https://github.com/HUlI-J/ZHIXU/blob/main/SECURITY.md)。
+  - type: input
+    id: version
+    attributes:
+      label: 知序版本
+      description: 设置 → 关于 中查看，例如 0.2.23
+      placeholder: "0.2.x"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows 版本
+      placeholder: "例如 Windows 11 24H2"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 一步步写清做了什么，尽量能稳定复现
+      placeholder: |
+        1. 打开……
+        2. 点击……
+        3. 出现……
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望结果
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际结果
+      description: 附已脱敏的错误信息或截图更好
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志（可选）
+      description: 如有相关日志片段请脱敏后粘贴；不要上传数据库、附件或完整数据文件夹
