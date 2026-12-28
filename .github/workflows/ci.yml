@@ -1,0 +1,64 @@
+name: CI
+
+# 合入 main 前的机器门禁：类型检查、单元/集成测试、生产构建、桌面烟测。
+# 发布流程（release.yml）仍为手动触发，但同样会先跑测试再打包。
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Electron 42+ 不再用 postinstall 下载二进制，npm ci 后 dist 不存在；
+      # 桌面烟测直接按路径启动 electron.exe，必须先显式下载。
+      - name: Download Electron binary
+        run: npx --no-install install-electron
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit and integration tests
+        run: npm test
+
+      - name: Production build
+        run: npm run build
+
+      - name: Desktop smoke test
+        run: npm run test:desktop
+        env:
+          ZHIXU_SKIP_SCREENSHOTS: '1'
+          # GitHub Windows runner 上 Electron 沙箱容易导致进程启动即退出
+          ELECTRON_DISABLE_SANDBOX: '1'
+          ELECTRON_ENABLE_LOGGING: '1'
+
+      - name: Upload smoke test evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-test-evidence
+          path: .desktop-test
+          if-no-files-found: ignore
+          retention-days: 7
