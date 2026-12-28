@@ -41,6 +41,15 @@ jobs:
       - name: Production build
         run: npm run build
 
+      - name: Diagnose Electron installation
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Get-ChildItem node_modules\electron\dist | Select-Object Name, Length
+          & .\node_modules\electron\dist\electron.exe --version
+          Write-Output "electron --version exit code: $LASTEXITCODE"
+          node -e "console.log('electron path:', require('electron'))"
+
       - name: Desktop smoke test
         run: npm run test:desktop
         env:
@@ -48,6 +57,7 @@ jobs:
           # GitHub Windows runner 上 Electron 沙箱容易导致进程启动即退出
           ELECTRON_DISABLE_SANDBOX: '1'
           ELECTRON_ENABLE_LOGGING: '1'
+          DEBUG: 'pw:browser*'
 
       - name: Upload smoke test evidence
         if: failure()
