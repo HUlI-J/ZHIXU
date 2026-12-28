@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, existsSync, writeFil
 import { resolve, join, extname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import ExcelJS from 'exceljs';
+import * as unzipper from 'unzipper';
 
 const root = resolve(import.meta.dirname, '..');
 const evidence = resolve(root, '.desktop-test');
@@ -230,8 +231,14 @@ try {
   assert.equal(JSON.stringify(json).includes('qa-export-private-key'), false);
   await page.locator('[data-action="data-backup"]').click();
   await page.waitForFunction(() => !!DB.meta.lastBackup);
-  const backup = join(exported, readdirSync(exported).find(f => extname(f) === '.sqlite'));
-  const database = new DatabaseSync(backup, { readOnly: true });
+  const backup = join(exported, readdirSync(exported).find(f => extname(f) === '.zhixubak'));
+  const archive = await unzipper.Open.file(backup);
+  const manifest = JSON.parse((await archive.files.find(f => f.path === 'manifest.json').buffer()).toString('utf8'));
+  assert.equal(manifest.format, 'zhixu-backup');
+  assert.deepEqual(manifest.includes, ['database', 'attachments']);
+  const databaseFile = join(exported, 'backup-workbench.sqlite');
+  writeFileSync(databaseFile, await archive.files.find(f => f.path === 'workbench.sqlite').buffer());
+  const database = new DatabaseSync(databaseFile, { readOnly: true });
   assert.ok(database.prepare('SELECT count(*) AS n FROM projects').get().n > 0);
   assert.equal(readFileSync(backup).includes(Buffer.from('qa-export-private-key')), false);
   database.close();

@@ -505,7 +505,7 @@ function renderData() {
         <h2>备份与导出</h2>
       </div>
       <div class="actions">
-        <button class="btn btn-sm" data-action="data-backup">${icon('shield', 12)} 立即备份</button>
+        <button class="btn btn-sm" data-action="data-backup">${icon('shield', 12)} 导出完整备份</button>
         <button class="btn btn-sm" data-action="data-export">${icon('download', 12)} 导出工作数据</button>
       </div>
     </div>
@@ -533,7 +533,7 @@ function renderData() {
       </div>
     </div>
 
-    <p class="small muted mt-16">工作数据导出不含密钥。完整迁移请同时备份原附件。</p>
+    <p class="small muted mt-16">完整备份包含数据库与全部附件；设置中的密钥与本机绑定，换电脑恢复后需重新填写。工作数据导出不含密钥。</p>
     </section>
   `;
 }

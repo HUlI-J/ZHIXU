@@ -578,8 +578,11 @@ async function backupWorkbench() {
     const result = await window.zhixuDesktop.backup();
     if (!result.saved) return;
     DB.meta.lastBackup = new Date().toISOString();
-    await finishLocal(DB.documents.some(doc => doc.assetId)
-      ? '数据库备份已保存；原附件文件夹需另行备份' : '数据库备份已保存');
+    const size = result.totalBytes >= 1048576
+      ? (result.totalBytes / 1048576).toFixed(1) + ' MB'
+      : Math.max(1, Math.ceil((result.totalBytes || 0) / 1024)) + ' KB';
+    await finishLocal('完整备份已保存（数据库 + ' + (result.attachments || 0) + ' 个附件，共 ' + size +
+      '）；设置中的密钥与本机绑定，换电脑恢复后需重新填写');
   } catch { showToast('备份失败，请选择其他位置后重试'); }
 }
 

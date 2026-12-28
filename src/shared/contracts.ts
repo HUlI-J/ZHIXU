@@ -78,7 +78,7 @@ export interface DesktopAPI {
   providerDiagnose(payload: unknown): Promise<ProviderDiagnosis>;
   integration(payload: unknown): Promise<IntegrationResult>;
   exportFile(payload: unknown): Promise<{ saved: boolean }>;
-  backup(): Promise<{ saved: boolean }>;
+  backup(): Promise<{ saved: boolean; attachments?: number; totalBytes?: number }>;
   importDocument(payload: unknown): Promise<ImportedDocument>;
   reparseDocument(payload: unknown): Promise<ImportedDocument>;
   analyzeDocument(payload: unknown): Promise<DocumentAnalysis>;
