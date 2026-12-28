@@ -506,6 +506,7 @@ function renderData() {
       </div>
       <div class="actions">
         <button class="btn btn-sm" data-action="data-backup">${icon('shield', 12)} 导出完整备份</button>
+        <button class="btn btn-sm" data-action="data-restore">${icon('shield', 12)} 从完整备份恢复</button>
         <button class="btn btn-sm" data-action="data-export">${icon('download', 12)} 导出工作数据</button>
       </div>
     </div>

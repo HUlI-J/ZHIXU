@@ -586,6 +586,39 @@ async function backupWorkbench() {
   } catch { showToast('备份失败，请选择其他位置后重试'); }
 }
 
+async function restoreWorkbench() {
+  if (!window.zhixuDesktop?.restoreInspect) { showToast('从完整备份恢复请在安装版中操作'); return; }
+  try {
+    await persistWorkbench();
+    const summary = await window.zhixuDesktop.restoreInspect();
+    if (summary.canceled) return;
+    const size = summary.totalBytes >= 1048576
+      ? (summary.totalBytes / 1048576).toFixed(1) + ' MB'
+      : Math.max(1, Math.ceil((summary.totalBytes || 0) / 1024)) + ' KB';
+    const warnings = (summary.warnings || []).map(w => `<p class="small" style="color:var(--danger,#c0392b)">${esc(w)}</p>`).join('');
+    localModal('从完整备份恢复', `
+      <p class="small">备份时间：${esc(new Date(summary.createdAt).toLocaleString('zh-CN'))}</p>
+      <p class="small">备份版本：知序 ${esc(summary.appVersion)} · 附件 ${summary.attachments || 0} 个 · 共 ${size}</p>
+      ${warnings}
+      <p class="small muted">恢复将用备份中的数据库与附件替换当前数据。当前数据会先自动备份到数据文件夹的 backups/ 中，恢复完成后知序会自动重启。设置中的密钥与原电脑绑定，跨电脑恢复后需重新填写。</p>
+    `, `<button class="btn" data-action="data-restore-cancel">取消</button>
+        <button class="btn btn-primary" data-action="data-restore-confirm">确认恢复并重启</button>`);
+  } catch (error) { showToast(error.message || '备份包校验失败，未做任何更改'); }
+}
+
+async function confirmRestoreWorkbench() {
+  try {
+    closeModal();
+    showToast('正在恢复完整备份，完成后将自动重启…');
+    await window.zhixuDesktop.restoreApply();
+  } catch (error) { showToast(error.message || '恢复失败，数据未更改'); }
+}
+
+async function cancelRestoreWorkbench() {
+  closeModal();
+  try { await window.zhixuDesktop?.restoreCancel?.(); } catch { /* 暂存清理失败不影响使用 */ }
+}
+
 async function copyLocalText(text, title = '复制文本') {
   try { await navigator.clipboard.writeText(text); showToast('已复制'); }
   catch {
@@ -696,6 +729,9 @@ function handleFeatureAction(action, el) {
     }
     case 'data-export': void exportAllData(); break;
     case 'data-backup': void backupWorkbench(); break;
+    case 'data-restore': void restoreWorkbench(); break;
+    case 'data-restore-confirm': void confirmRestoreWorkbench(); break;
+    case 'data-restore-cancel': void cancelRestoreWorkbench(); break;
     case 'report-copy': void copyLocalText(reportText(currentReport())); break;
     case 'report-export': void exportCurrentReport(el.dataset.format || fieldValue('report-export-format') || 'md'); break;
     case 'report-edit': openReportEditor(); break;
