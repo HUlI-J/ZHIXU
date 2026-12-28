@@ -23,7 +23,10 @@ import { tmpdir } from 'node:os';
 import { Updates, UpdatePreparationError, updateFeedConfig } from './updates';
 import { configureUpdateTransport } from './update-http';
 import { assertMigrationTarget, dataLocationStatus, migrateData, resolveBrandedDataLocation, validateEmptyTarget, writeDataLocation } from './data-location';
-import { BACKUP_BUSY_MESSAGE, exportFullBackup } from './backup';
+import {
+  applyRestore, BACKUP_BUSY_MESSAGE, discardRestore, exportFullBackup,
+  prepareRestore, RESTORE_BUSY_MESSAGE, type PreparedRestore
+} from './backup';
 
 // 允许从界面打开的外链站点（仅 https）。供“免费 API Key 获取向导”使用。
 const EXTERNAL_SITE_DOMAINS = ['bigmodel.cn', 'aliyun.com', 'siliconflow.cn', 'deepseek.com', 'moonshot.cn'];
@@ -82,9 +85,10 @@ else {
         return safeStorage.decryptString(Buffer.from(value, 'base64'));
       }
     });
-    // 导出完整备份期间暂停保存与附件处理，保证数据库副本与附件清单对应同一时刻。
+    // 导出/恢复完整备份期间暂停保存与附件处理，保证数据对应同一时刻、切换不被并发写入打扰。
     let backupInProgress = false;
-    const assertNotBackingUp = () => { if (backupInProgress) throw new Error(BACKUP_BUSY_MESSAGE); };
+    let busyMessage = BACKUP_BUSY_MESSAGE;
+    const assertNotBackingUp = () => { if (backupInProgress) throw new Error(busyMessage); };
     const shared = new SharedWorkbench(store, assertNotBackingUp);
     let desktopRevision = shared.revision;
     const checkSender = (event: Electron.IpcMainInvokeEvent) => {
@@ -145,6 +149,72 @@ else {
         });
         return { saved: true, ...exported };
       } finally { backupInProgress = false; }
+    });
+    // 从完整备份恢复（仅桌面端；远程网页端不暴露）：先校验出摘要，用户确认后再切换并重启。
+    let pendingRestore: PreparedRestore | null = null;
+    let stopForRestore: () => Promise<void> = async () => {};
+    ipcMain.handle('workbench:restore-inspect', async event => {
+      checkSender(event);
+      assertNotBackingUp();
+      const picked = await dialog.showOpenDialog(window!, {
+        title: '选择知序完整备份包',
+        buttonLabel: '校验此备份',
+        properties: ['openFile'],
+        filters: [
+          { name: '知序完整备份', extensions: ['zhixubak'] },
+          { name: '所有文件', extensions: ['*'] }
+        ]
+      });
+      if (picked.canceled || !picked.filePaths[0]) return { canceled: true };
+      if (pendingRestore) await discardRestore(pendingRestore.stagingDir);
+      pendingRestore = await prepareRestore({
+        dataDir, source: picked.filePaths[0], appVersion: app.getVersion()
+      });
+      return pendingRestore.summary;
+    });
+    ipcMain.handle('workbench:restore-cancel', async event => {
+      checkSender(event);
+      if (pendingRestore) await discardRestore(pendingRestore.stagingDir);
+      pendingRestore = null;
+    });
+    ipcMain.handle('workbench:restore-apply', async event => {
+      checkSender(event);
+      assertNotBackingUp();
+      if (!pendingRestore) throw new Error('请先选择并校验备份包，再确认恢复');
+      const ready = await window!.webContents.executeJavaScript(
+        'typeof prepareDataMigration === "function" ? prepareDataMigration() : persistWorkbench().then(() => true)');
+      if (ready === false) throw new Error('请先完成当前对话、文件处理或计时，再恢复备份。');
+      const prepared = pendingRestore;
+      pendingRestore = null;
+      backupInProgress = true;
+      busyMessage = RESTORE_BUSY_MESSAGE;
+      try {
+        await stopForRestore();
+        const result = await applyRestore({
+          dataDir,
+          stagingDir: prepared.stagingDir,
+          backupCurrent: async destination => {
+            await exportFullBackup({
+              dataDir, destination, appVersion: app.getVersion(),
+              backupDatabase: path => store.backup(path),
+              allowInsideDataDir: true
+            });
+          },
+          closeStore: () => { try { store.close(); } catch { /* 已关闭则忽略 */ } }
+        });
+        writeFileSync(join(dataDir, 'restore-result.json'), JSON.stringify({
+          ok: true, at: new Date().toISOString(),
+          message: `已从完整备份恢复。恢复前的数据已留底到 ${result.beforeRestoreBackup}，原文件副本保留在 ${result.rollbackDir}，确认无误后可自行删除。`
+        }));
+      } catch (error) {
+        // applyRestore 已自动回滚；store 已关闭，必须重启才能重新打开原数据。
+        writeFileSync(join(dataDir, 'restore-result.json'), JSON.stringify({
+          ok: false, at: new Date().toISOString(),
+          message: error instanceof Error ? error.message : String(error)
+        }));
+      }
+      setTimeout(() => { app.relaunch(); app.exit(0); }, 800);
+      return { restoring: true };
     });
     ipcMain.handle('workbench:polish', (event, payload: unknown) => {
       checkSender(event);
@@ -395,6 +465,38 @@ else {
     });
     ipcMain.handle('workbench:updates', (event, payload: unknown) => { checkSender(event); return updates!.handle(payload); });
     updates.start();
+    stopForRestore = async () => {
+      await remoteAccess?.stop();
+      updates?.dispose();
+      await plugins.dispose();
+      workspace.dispose();
+      closing = true;
+    };
+    // 恢复结果与跨机密钥提示：重启后一次性告知。
+    const restoreResultPath = join(dataDir, 'restore-result.json');
+    let restoreResult: { ok?: boolean; message?: string } | null = null;
+    if (existsSync(restoreResultPath)) {
+      try { restoreResult = JSON.parse(await readFile(restoreResultPath, 'utf8')); } catch { /* 忽略损坏的提示文件 */ }
+      await rm(restoreResultPath, { force: true }).catch(() => {});
+    }
+    try { store.load(); } catch { /* 加载失败由前端正常流程呈现 */ }
+    if (restoreResult?.message || store.settingsDecryptFailed) {
+      window.webContents.once('did-finish-load', () => {
+        if (!window || window.isDestroyed()) return;
+        const details = [
+          restoreResult?.message,
+          store.settingsDecryptFailed
+            ? '检测到备份来自其他电脑：AI 服务等密钥设置未能迁移，请重新填写；其余数据已完整恢复。'
+            : ''
+        ].filter(Boolean).join('\n\n');
+        void dialog.showMessageBox(window, {
+          type: restoreResult && !restoreResult.ok ? 'error' : 'info',
+          title: restoreResult && !restoreResult.ok ? '恢复未完成' : '恢复完成',
+          message: restoreResult && !restoreResult.ok ? '恢复失败，数据已回滚' : '完整备份恢复',
+          detail: details, buttons: ['知道了']
+        });
+      });
+    }
     const devUrl = process.env.ELECTRON_RENDERER_URL;
     if (devUrl) void window.loadURL(devUrl);
     else void window.loadFile(join(import.meta.dirname, '../renderer/index.html'));

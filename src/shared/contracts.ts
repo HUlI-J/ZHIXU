@@ -58,6 +58,16 @@ export interface DataLocationStatus {
   message?: string;
 }
 
+export interface RestoreSummary {
+  canceled?: boolean;
+  createdAt?: string;
+  appVersion?: string;
+  attachments?: number;
+  totalBytes?: number;
+  missingAttachments?: string[];
+  warnings?: string[];
+}
+
 export interface DesktopAPI {
   load(): Promise<WorkbenchSnapshot | null>;
   save(snapshot: WorkbenchSnapshot): Promise<void>;
@@ -79,6 +89,10 @@ export interface DesktopAPI {
   integration(payload: unknown): Promise<IntegrationResult>;
   exportFile(payload: unknown): Promise<{ saved: boolean }>;
   backup(): Promise<{ saved: boolean; attachments?: number; totalBytes?: number }>;
+  /** 仅桌面版：选备份包并校验，返回摘要待用户确认（远程网页端不提供恢复） */
+  restoreInspect?(): Promise<RestoreSummary>;
+  restoreApply?(): Promise<{ restoring: boolean }>;
+  restoreCancel?(): Promise<void>;
   importDocument(payload: unknown): Promise<ImportedDocument>;
   reparseDocument(payload: unknown): Promise<ImportedDocument>;
   analyzeDocument(payload: unknown): Promise<DocumentAnalysis>;

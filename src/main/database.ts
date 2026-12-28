@@ -8,6 +8,8 @@ export interface SettingsCodec {
 
 export class WorkbenchStore {
   private readonly db: DatabaseSync;
+  /** 加密设置未能解密（多为跨机恢复）：设置已回退默认，等待界面一次性提示 */
+  settingsDecryptFailed = false;
 
   constructor(path: string, private readonly codec: SettingsCodec) {
     this.db = new DatabaseSync(path);
@@ -42,11 +44,17 @@ export class WorkbenchStore {
     const row = this.db.prepare('SELECT payload FROM workbench WHERE id = 1').get();
     if (!row) return null;
     const saved = JSON.parse(row.payload as string);
+    // 设置经系统安全存储加密、与本机绑定；跨机恢复后解不开时回退默认，
+    // 不能让整个工作台加载失败，其余数据照常可用。
     if (saved.encryptedSettings) {
-      saved.db.settings = JSON.parse(this.codec.decrypt(saved.encryptedSettings));
+      try { saved.db.settings = JSON.parse(this.codec.decrypt(saved.encryptedSettings)); }
+      catch { this.settingsDecryptFailed = true; delete saved.db.settings; }
+      delete saved.encryptedSettings;
     }
     if (saved.encryptedPreferences) {
-      saved.preferences['jw-settings'] = this.codec.decrypt(saved.encryptedPreferences);
+      try { saved.preferences['jw-settings'] = this.codec.decrypt(saved.encryptedPreferences); }
+      catch { this.settingsDecryptFailed = true; delete saved.preferences['jw-settings']; }
+      delete saved.encryptedPreferences;
     }
     return snapshotSchema.parse(saved);
   }
