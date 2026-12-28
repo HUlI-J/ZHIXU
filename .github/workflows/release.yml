@@ -35,6 +35,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+        - name: Run tests before packaging
+          run: npm test
+
       - name: Verify version matches package.json
         shell: pwsh
         run: |
