@@ -148,6 +148,9 @@ export class RemoteWeb {
       if (path === '/remote-api/revision' && !mutation) {
         this.json(response, 200, { revision: this.options.shared.revision }); return;
       }
+      if (path === '/remote-api/action-log' && !mutation) {
+        this.json(response, 200, this.options.shared.actionLogList()); return;
+      }
       if (path === '/remote-api/load' && !mutation) {
         const snapshot = this.options.shared.load();
         if (!snapshot) throw new HTTPError('桌面工作台尚未准备好，请在主机打开知序后重试', 503);

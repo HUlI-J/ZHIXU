@@ -85,6 +85,12 @@ export const actionLogOpSchema = z.discriminatedUnion('kind', [
 ]);
 export type ActionLogOp = z.infer<typeof actionLogOpSchema>;
 
+/** 操作日志列表项：日志条目 + 状态，供「数据与隐私 → 操作日志」展示与撤销/重做 */
+export interface ActionLogListItem extends ActionLogEntry {
+  status: 'done' | 'undone';
+  undoneAt: string | null;
+}
+
 export interface RestoreSummary {
   canceled?: boolean;
   createdAt?: string;
@@ -116,6 +122,7 @@ export interface DesktopAPI {
   integration(payload: unknown): Promise<IntegrationResult>;
   exportFile(payload: unknown): Promise<{ saved: boolean }>;
   backup(): Promise<{ saved: boolean; attachments?: number; totalBytes?: number }>;
+  actionLogList?(): Promise<ActionLogListItem[]>;
   /** 仅桌面版：选备份包并校验，返回摘要待用户确认（远程网页端不提供恢复） */
   restoreInspect?(): Promise<RestoreSummary>;
   restoreApply?(): Promise<{ restoring: boolean }>;

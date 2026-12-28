@@ -10,7 +10,9 @@ import type { ActionLogEntry, WorkbenchSnapshot } from '../src/shared/contracts'
 declare const ZhixuActionUndo: {
   diffDb(before: any, after: any): any[];
   applyPatch(db: any, patch: any[], direction: 'undo' | 'redo'): any;
-  findConflicts(db: any, patch: any[]): any[];
+  findConflicts(db: any, patch: any[], direction?: 'undo' | 'redo'): any[];
+  describeConflict(db: any, entry: any): string;
+  logRowModel(entry: any): any;
   makeEntry(input: any): any;
   clone(value: any): any;
 };
@@ -177,5 +179,70 @@ test('保留清理：超过 90 天删除，总量上限 200 条', () => {
       store.save(snapshot(), { kind: 'append', entry: entry('log-' + i) });
     }
     assert.equal(store.listActionLog(300).length, 200);
+  });
+});
+
+test('重做冲突检测：撤销后手动改动同一实体被拦，强制重做覆盖', () => {
+  const before = fixtureDb();
+  const db = ZhixuActionUndo.clone(before);
+  db.projects[0].progress = 80;
+  const patch = ZhixuActionUndo.diffDb(before, db);
+  ZhixuActionUndo.applyPatch(db, patch, 'undo');
+  assert.deepEqual(ZhixuActionUndo.findConflicts(db, patch, 'redo'), []);
+  db.projects[0].progress = 55; // 撤销后手动改
+  const conflicts = ZhixuActionUndo.findConflicts(db, patch, 'redo');
+  assert.equal(conflicts.length, 1);
+  assert.match(ZhixuActionUndo.describeConflict(db, conflicts[0]), /项目「星火项目」已被后续修改/);
+  // 强制重做：直接应用 after 覆盖手动改动
+  ZhixuActionUndo.applyPatch(db, patch, 'redo');
+  assert.equal(db.projects[0].progress, 80);
+  // 撤销方向同理：强制撤销覆盖
+  db.projects[0].progress = 90;
+  assert.equal(ZhixuActionUndo.findConflicts(db, patch, 'undo').length, 1);
+  ZhixuActionUndo.applyPatch(db, patch, 'undo');
+  assert.equal(db.projects[0].progress, 40);
+});
+
+test('任意一条撤销：非最近一条独立撤销不影响其他动作', () => {
+  const db = fixtureDb();
+  const first = ZhixuActionUndo.clone(db);
+  db.tasks.must.push({ id: 't-a', title: '动作一任务', project: 'p1' });
+  const patchA = ZhixuActionUndo.diffDb(first, db);
+  const second = ZhixuActionUndo.clone(db);
+  db.projects[0].progress = 70;
+  const patchB = ZhixuActionUndo.diffDb(second, db);
+  // 先撤销较旧的一条：只移除其任务，进度保留
+  assert.deepEqual(ZhixuActionUndo.findConflicts(db, patchA, 'undo'), []);
+  ZhixuActionUndo.applyPatch(db, patchA, 'undo');
+  assert.equal(db.tasks.must.some((t: any) => t.id === 't-a'), false);
+  assert.equal(db.projects[0].progress, 70);
+  // 再撤销较新的一条并重做往返
+  ZhixuActionUndo.applyPatch(db, patchB, 'undo');
+  assert.equal(db.projects[0].progress, 40);
+  ZhixuActionUndo.applyPatch(db, patchB, 'redo');
+  assert.equal(db.projects[0].progress, 70);
+});
+
+test('日志列表数据：倒序、状态与可执行动作、不可撤销原因', () => {
+  withStore(store => {
+    store.save(snapshot(), { kind: 'append', entry: entry('log-a', '2026-12-27T00:00:00.000Z') });
+    const big = { ...entry('log-b', '2026-12-28T00:00:00.000Z'), undoable: false, patch: [] };
+    store.save(snapshot(), { kind: 'append', entry: big });
+    store.save(snapshot(), { kind: 'status', id: 'log-a', status: 'undone' });
+    const list = store.listActionLogEntries();
+    assert.deepEqual(list.map(item => item.id), ['log-b', 'log-a']);
+    assert.equal(list[0].undoable, false);
+    assert.equal(list[1].status, 'undone');
+    assert.ok(list[1].undoneAt);
+    assert.deepEqual(list[1].patch, entry('x').patch);
+    const rowB = ZhixuActionUndo.logRowModel(list[0]);
+    assert.equal(rowB.statusLabel, '不可撤销');
+    assert.match(rowB.statusReason, /变更过大/);
+    assert.equal(rowB.canUndo, false);
+    assert.equal(rowB.canRedo, false);
+    const rowA = ZhixuActionUndo.logRowModel(list[1]);
+    assert.equal(rowA.statusLabel, '已撤销');
+    assert.equal(rowA.canRedo, true);
+    assert.equal(rowA.sourceLabel, '对话确认');
   });
 });

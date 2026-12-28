@@ -292,6 +292,7 @@ function renderChatActionCard(card) {
   if (!card.id) card.id = newRecordId('action');
   const status = card.status || 'pending';
   const done = status === 'done';
+  const undone = status === 'undone';
   const cancelled = status === 'cancelled';
   const isProject = card.type === 'project';
   return `
@@ -299,7 +300,7 @@ function renderChatActionCard(card) {
       <div class="action-card-head">
         ${icon(done ? 'check' : 'sparkles', 12)}
         <span>${isProject && done ? '新项目' : esc(card.title)}</span>
-        ${done ? `<span class="chip green" style="margin-left:auto" role="status">${isProject ? '已创建' : '已执行'}</span>` : cancelled ? '<span class="chip" style="margin-left:auto">已取消</span>' : ''}
+        ${done ? `<span class="chip green" style="margin-left:auto" role="status">${isProject ? '已创建' : '已执行'}</span>` : undone ? '<span class="chip" style="margin-left:auto" role="status">已撤销</span>' : cancelled ? '<span class="chip" style="margin-left:auto">已取消</span>' : ''}
       </div>
       <div class="action-items">
         ${isProject ? `<div class="field chat-project-name">
@@ -321,7 +322,10 @@ function renderChatActionCard(card) {
           ${card.type === 'progress' && !card.modelAction ? `<button class="btn btn-sm" data-action="chat-apply" data-id="${card.id}" data-mode="progress">只更新进度</button>` : ''}
           <button class="btn btn-sm btn-ghost" data-action="chat-cancel" data-id="${card.id}">取消</button>
         </div>
-      ` : isProject && done && card.projectId ? `<div class="action-foot">
+      ` : (done || undone) && card.actionLogId ? `<div class="action-foot">
+        ${isProject && done && card.projectId ? `<button class="btn btn-sm" data-action="project" data-id="${esc(card.projectId)}">查看项目 ${icon('arrowRight', 12)}</button>` : ''}
+        <button class="btn btn-sm" data-action="${undone ? 'chat-redo' : 'chat-undo'}" data-id="${esc(card.actionLogId)}">${undone ? '重做' : '撤销'}</button>
+      </div>` : isProject && done && card.projectId ? `<div class="action-foot">
         <button class="btn btn-sm" data-action="project" data-id="${esc(card.projectId)}">查看项目 ${icon('arrowRight', 12)}</button>
       </div>` : ''}
     </div>
@@ -986,6 +990,7 @@ async function applyChatAction(mode, cardId) {
     render();
     const entry = ZhixuActionUndo.buildEntry(beforeDb,
       { source: 'chat', summary: '创建项目：' + name, raw: card.raw });
+    if (entry) { card.actionLogId = entry.id; saveChatHistory(); }
     try {
       await persistWorkbench(entry ? { kind: 'append', entry } : undefined);
       ZhixuActionUndo.showUndoToast('已创建项目：' + name, entry);
@@ -1017,6 +1022,7 @@ async function applyChatAction(mode, cardId) {
   scrollChatToBottom();
   const entry = ZhixuActionUndo.buildEntry(beforeDb,
     { source: 'chat', summary, raw: card.raw });
+  if (entry) { card.actionLogId = entry.id; saveChatHistory(); render(); }
   try {
     await persistWorkbench(entry ? { kind: 'append', entry } : undefined);
     ZhixuActionUndo.showUndoToast(summary, entry);

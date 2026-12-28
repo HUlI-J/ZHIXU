@@ -1,5 +1,5 @@
 import { DatabaseSync, backup } from 'node:sqlite';
-import { snapshotSchema, type ActionLogOp, type WorkbenchSnapshot } from '../shared/contracts';
+import { snapshotSchema, type ActionLogListItem, type ActionLogOp, type WorkbenchSnapshot } from '../shared/contracts';
 
 export interface ActionLogRow {
   id: string;
@@ -158,6 +158,21 @@ export class WorkbenchStore {
   listActionLog(limit = 200): ActionLogRow[] {
     return this.db.prepare(
       'SELECT * FROM action_log ORDER BY created_at DESC LIMIT ?').all(limit) as unknown as ActionLogRow[];
+  }
+
+  /** 操作日志列表（倒序）：补丁一并返回，前端据此撤销任意一条/重做 */
+  listActionLogEntries(limit = 200): ActionLogListItem[] {
+    return this.listActionLog(limit).map(row => ({
+      id: row.id,
+      createdAt: row.created_at,
+      source: row.source as ActionLogListItem['source'],
+      summary: row.summary,
+      raw: row.raw,
+      patch: JSON.parse(row.patch_json),
+      undoable: row.undoable !== 0,
+      status: row.status === 'undone' ? 'undone' : 'done',
+      undoneAt: row.undone_at
+    }));
   }
 
   close(): void {
