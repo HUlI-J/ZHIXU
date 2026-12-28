@@ -25,6 +25,7 @@ const api: DesktopAPI = {
   integration: payload => ipcRenderer.invoke('workbench:integration', payload),
   exportFile: payload => ipcRenderer.invoke('workbench:export', payload),
   backup: () => ipcRenderer.invoke('workbench:backup'),
+  actionLogList: () => ipcRenderer.invoke('workbench:action-log-list'),
   restoreInspect: () => ipcRenderer.invoke('workbench:restore-inspect'),
   restoreApply: () => ipcRenderer.invoke('workbench:restore-apply'),
   restoreCancel: () => ipcRenderer.invoke('workbench:restore-cancel'),

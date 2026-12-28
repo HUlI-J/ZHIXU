@@ -415,6 +415,7 @@ function openProfileSettings(tab = 'general') {
                   <button class="btn btn-sm" data-action="data-location-open">${icon('folder', 12)} 打开文件夹</button>
                   <button class="btn btn-sm" data-action="data-location-change">${icon('folder', 12)} 更改位置</button>
                   <button class="btn btn-sm" data-action="data-restore">${icon('shield', 12)} 从完整备份恢复</button>
+                  <button class="btn btn-sm" data-action="action-log-open">${icon('clock', 12)} AI 操作日志</button>
                 </div>
               </section>
               <p class="about-foot">© 2026 知序 · 本地优先 · 更新源为 GitHub Releases</p>

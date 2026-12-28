@@ -136,6 +136,7 @@ async function applyWorkUpdateMessage(message, automatic = false) {
       summary: `同步工作状态：${taskCount} 项任务、${milestoneCount} 个里程碑`,
       raw: card.raw
     });
+    if (entry) { card.actionLogId = entry.id; saveChatHistory(); }
     await persistWorkbench(entry ? { kind: 'append', entry } : undefined);
     ZhixuActionUndo.showUndoToast('工作状态与项目进度已同步', entry);
   } catch (error) {

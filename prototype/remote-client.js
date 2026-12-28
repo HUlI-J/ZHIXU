@@ -70,6 +70,7 @@
     exportFile: payload => download('export', payload),
     exportOriginal: payload => download('original', payload),
     backup: () => download('backup', {}),
+    actionLogList: () => request('action-log'),
     workspace: unavailable, plugins: unavailable, onWorkspaceEvent: () => () => {}
   };
 })();

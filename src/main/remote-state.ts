@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { actionLogOpSchema, snapshotSchema, type ActionLogOp, type WorkbenchSnapshot } from '../shared/contracts';
+import { actionLogOpSchema, snapshotSchema, type ActionLogListItem, type ActionLogOp, type WorkbenchSnapshot } from '../shared/contracts';
 
 export const REMOTE_SECRET = '[已保存在主机]';
 
@@ -50,11 +50,13 @@ export class SharedWorkbench {
   revision = randomBytes(18).toString('hex');
   constructor(
     private readonly store: { load(): WorkbenchSnapshot | null;
-      save(input: unknown, actionLog?: ActionLogOp): void },
+      save(input: unknown, actionLog?: ActionLogOp): void;
+      listActionLogEntries?(limit?: number): ActionLogListItem[] },
     /** 导出完整备份等期间暂停写入时抛错，保证备份内容对应同一时刻 */
     private readonly assertWritable: () => void = () => {}
   ) {}
   load() { return this.store.load(); }
+  actionLogList(): ActionLogListItem[] { return this.store.listActionLogEntries?.() ?? []; }
   save(input: unknown, revision: string, remote = false, actionLogInput?: unknown) {
     this.assertWritable();
     if (revision !== this.revision) throw new RevisionConflict();

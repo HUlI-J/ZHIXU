@@ -131,6 +131,10 @@ else {
       } else writeFileSync(result.filePath, await exportBuffer(payload));
       return { saved: true };
     });
+    ipcMain.handle('workbench:action-log-list', event => {
+      checkSender(event);
+      return shared.actionLogList();
+    });
     ipcMain.handle('workbench:backup', async event => {
       checkSender(event);
       assertNotBackingUp();

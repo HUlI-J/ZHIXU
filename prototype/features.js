@@ -732,6 +732,14 @@ function handleFeatureAction(action, el) {
     case 'data-restore': void restoreWorkbench(); break;
     case 'data-restore-confirm': void confirmRestoreWorkbench(); break;
     case 'data-restore-cancel': void cancelRestoreWorkbench(); break;
+    case 'action-log-open':
+    case 'action-log-undo':
+    case 'action-log-redo':
+    case 'chat-undo':
+    case 'chat-redo':
+    case 'action-conflict-force':
+    case 'action-conflict-cancel':
+      return ZhixuActionUndo.handleAction(action, el);
     case 'report-copy': void copyLocalText(reportText(currentReport())); break;
     case 'report-export': void exportCurrentReport(el.dataset.format || fieldValue('report-export-format') || 'md'); break;
     case 'report-edit': openReportEditor(); break;
