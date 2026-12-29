@@ -81,7 +81,7 @@
     "npm": "12.2.3",
     "pptxgenjs": "^4.0.1",
     "tsx": "^4.23.16",
-    "typescript": "^5.9.0",
+    "typescript": "^7.1.2",
     "vite": "^8.4.6"
   },
   "overrides": {
