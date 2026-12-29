@@ -51,15 +51,15 @@
     "postinstall": "electron-builder install-app-deps"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "1.32.1",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "archiver": "^8.0.0",
-    "docx": "^9.13.0",
+    "docx": "^9.21.0",
     "electron-updater": "6.8.11",
     "exceljs": "^4.4.0",
-    "imapflow": "^2.5.9",
-    "node-ical": "^0.27.3",
-    "officeparser": "^8.1.1",
-    "postal-mime": "^4.0.11",
+    "imapflow": "^2.15.2",
+    "node-ical": "^0.27.7",
+    "officeparser": "^8.9.1",
+    "postal-mime": "^4.3.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "unzipper": "^0.12.5",
@@ -67,22 +67,22 @@
     "zod": "^4.1.0"
   },
   "devDependencies": {
-    "@playwright/test": "^1.64.1",
+    "@playwright/test": "^1.66.1",
     "@types/archiver": "^8.0.0",
     "@types/node": "^24.0.0",
-    "@types/react": "^19.2.0",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.2.0",
     "@types/unzipper": "^0.10.11",
-    "@vitejs/plugin-react": "^6.0.0",
-    "electron": "^45.0.0",
-    "electron-builder": "^26.0.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
-    "ip-address": "10.7.4",
-    "npm": "12.2.1",
+    "ip-address": "10.7.8",
+    "npm": "12.2.3",
     "pptxgenjs": "^4.0.1",
-    "tsx": "^4.20.0",
+    "tsx": "^4.23.16",
     "typescript": "^5.9.0",
-    "vite": "^8.0.0"
+    "vite": "^8.4.6"
   },
   "overrides": {
     "exceljs": {
